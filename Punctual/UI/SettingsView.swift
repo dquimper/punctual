@@ -16,11 +16,50 @@ struct SettingsView: View {
     @State private var calendarContentHeight: CGFloat = 0
 
     var body: some View {
+        TabView {
+            generalTab
+                .tabItem { Label("General", systemImage: "gearshape") }
+            alertsTab
+                .tabItem { Label("Alerts", systemImage: "bell") }
+            calendarsTab
+                .tabItem { Label("Calendars", systemImage: "calendar") }
+        }
+        .frame(width: 440)
+        .onAppear { launchAtLogin = LaunchAtLogin.isEnabled }
+    }
+
+    // Each tab is its own grouped form, sized to its content so the window
+    // grows and shrinks as the user switches tabs.
+
+    private var generalTab: some View {
         Form {
             Section("Account") {
                 accountRow
             }
 
+            Section("Startup") {
+                Toggle("Launch at login", isOn: $launchAtLogin)
+                    .onChange(of: launchAtLogin) { _, newValue in
+                        if !LaunchAtLogin.set(newValue) {
+                            launchAtLogin = LaunchAtLogin.isEnabled
+                        }
+                    }
+            }
+
+            #if DEBUG
+            Section("Debug") {
+                Button("Trigger test alert") {
+                    appState.alertScheduler.presentTestAlert()
+                }
+            }
+            #endif
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var alertsTab: some View {
+        Form {
             Section("Meeting Alert") {
                 Picker("Show full-screen alert", selection: $leadTimeMinutes) {
                     Text("When the meeting starts").tag(0)
@@ -44,7 +83,13 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
+    }
 
+    private var calendarsTab: some View {
+        Form {
             Section {
                 calendarRows
             } header: {
@@ -54,28 +99,9 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-
-            Section("General") {
-                Toggle("Launch at login", isOn: $launchAtLogin)
-                    .onChange(of: launchAtLogin) { _, newValue in
-                        if !LaunchAtLogin.set(newValue) {
-                            launchAtLogin = LaunchAtLogin.isEnabled
-                        }
-                    }
-            }
-
-            #if DEBUG
-            Section("Debug") {
-                Button("Trigger test alert") {
-                    appState.alertScheduler.presentTestAlert()
-                }
-            }
-            #endif
         }
         .formStyle(.grouped)
-        .frame(width: 420)
         .fixedSize(horizontal: false, vertical: true)
-        .onAppear { launchAtLogin = LaunchAtLogin.isEnabled }
     }
 
     @ViewBuilder
