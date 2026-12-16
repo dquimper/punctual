@@ -11,6 +11,7 @@ struct SettingsView: View {
     @Environment(AppState.self) private var appState
     @AppStorage(AppSettings.alertLeadTimeMinutesKey) private var leadTimeMinutes = 1
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
+    @State private var snoozeOptions = AppSettings.enabledSnoozeOptions()
     @State private var calendarOverrides = AppSettings.calendarOverrides()
     @State private var calendarContentHeight: CGFloat = 0
 
@@ -28,6 +29,20 @@ struct SettingsView: View {
                     Text("5 minutes before").tag(5)
                 }
                 .pickerStyle(.menu)
+            }
+
+            Section {
+                ForEach(SnoozeOption.all) { option in
+                    Toggle(option.title, isOn: snoozeBinding(for: option))
+                        // The last one stays on so the alert can always be snoozed.
+                        .disabled(snoozeOptions == [option])
+                }
+            } header: {
+                Text("Snooze")
+            } footer: {
+                Text("Choices offered by the Snooze button on the alert. With one selected it is a plain button; with several it opens a menu.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section {
@@ -131,6 +146,16 @@ struct SettingsView: View {
         .padding(.vertical, 6)
         // Keep the switch clear of the scroll indicator on the right edge.
         .padding(.trailing, 14)
+    }
+
+    private func snoozeBinding(for option: SnoozeOption) -> Binding<Bool> {
+        Binding(
+            get: { snoozeOptions.contains(option) },
+            set: { enabled in
+                AppSettings.setSnoozeOption(option, enabled: enabled)
+                snoozeOptions = AppSettings.enabledSnoozeOptions()
+            }
+        )
     }
 
     private func calendarBinding(for calendar: CalendarInfo) -> Binding<Bool> {

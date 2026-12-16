@@ -16,7 +16,7 @@ final class AlertPresentation {
 final class AlertWindowController: AlertPresenting {
     private let presentation: AlertPresentation
     private let onJoin: (Meeting) -> Void
-    private let onSnooze: (Meeting) -> Void
+    private let onSnooze: (Meeting, SnoozeOption) -> Void
     private let onDismiss: (Meeting) -> Void
 
     private var panels: [AlertPanel] = []
@@ -25,7 +25,7 @@ final class AlertWindowController: AlertPresenting {
     init(
         presentation: AlertPresentation,
         onJoin: @escaping (Meeting) -> Void,
-        onSnooze: @escaping (Meeting) -> Void,
+        onSnooze: @escaping (Meeting, SnoozeOption) -> Void,
         onDismiss: @escaping (Meeting) -> Void
     ) {
         self.presentation = presentation
@@ -64,10 +64,13 @@ final class AlertWindowController: AlertPresenting {
     }
 
     private func buildPanels() {
+        // Read once per showing, so every display offers the same choices.
+        let snoozeOptions = AppSettings.enabledSnoozeOptions()
         for screen in NSScreen.screens {
             let panel = AlertPanel(screen: screen)
             let view = AlertView(
                 presentation: presentation,
+                snoozeOptions: snoozeOptions,
                 onJoin: onJoin,
                 onSnooze: onSnooze,
                 onDismiss: onDismiss

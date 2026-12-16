@@ -4,8 +4,9 @@ import SwiftUI
 /// card per due meeting.
 struct AlertView: View {
     let presentation: AlertPresentation
+    let snoozeOptions: [SnoozeOption]
     let onJoin: (Meeting) -> Void
-    let onSnooze: (Meeting) -> Void
+    let onSnooze: (Meeting, SnoozeOption) -> Void
     let onDismiss: (Meeting) -> Void
 
     var body: some View {
@@ -20,8 +21,9 @@ struct AlertView: View {
                     AlertCard(
                         meeting: meeting,
                         isPrimary: meeting.id == presentation.meetings.first?.id,
+                        snoozeOptions: snoozeOptions,
                         onJoin: { onJoin(meeting) },
-                        onSnooze: { onSnooze(meeting) },
+                        onSnooze: { onSnooze(meeting, $0) },
                         onDismiss: { onDismiss(meeting) }
                     )
                 }
@@ -34,8 +36,9 @@ struct AlertView: View {
 private struct AlertCard: View {
     let meeting: Meeting
     let isPrimary: Bool
+    let snoozeOptions: [SnoozeOption]
     let onJoin: () -> Void
-    let onSnooze: () -> Void
+    let onSnooze: (SnoozeOption) -> Void
     let onDismiss: () -> Void
 
     var body: some View {
@@ -65,11 +68,7 @@ private struct AlertCard: View {
             }
 
             HStack(spacing: 12) {
-                Button(action: onSnooze) {
-                    Label("Snooze 1 min", systemImage: "zzz")
-                        .frame(minWidth: 110)
-                }
-                .controlSize(.large)
+                snoozeControl
 
                 if meeting.joinURL != nil {
                     Button(action: onJoin) {
@@ -106,6 +105,38 @@ private struct AlertCard: View {
                 .strokeBorder(.white.opacity(0.1))
         )
         .shadow(color: .black.opacity(0.4), radius: 40, y: 16)
+    }
+
+    /// One enabled option → a plain button. Several → a menu. Options that no
+    /// longer apply drop out once the meeting starts ("until it starts"), so the
+    /// control is re-evaluated at that moment only; a ticking schedule would
+    /// rebuild the menu under the user's cursor.
+    private var snoozeControl: some View {
+        TimelineView(.explicit([meeting.start])) { _ in
+            let now = Date()
+            let applicable = snoozeOptions.filter { $0.wakeDate(now: now, meetingStart: meeting.start) != nil }
+            let options = applicable.isEmpty ? [SnoozeOption.fallback] : applicable
+
+            if options.count == 1, let only = options.first {
+                Button { onSnooze(only) } label: {
+                    Label("Snooze \(only.shortTitle)", systemImage: "zzz")
+                        .frame(minWidth: 110)
+                }
+                .controlSize(.large)
+            } else {
+                Menu {
+                    ForEach(options) { option in
+                        Button(option.title) { onSnooze(option) }
+                    }
+                } label: {
+                    Label("Snooze", systemImage: "zzz")
+                        .frame(minWidth: 90)
+                }
+                .menuStyle(.button)
+                .controlSize(.large)
+                .fixedSize()
+            }
+        }
     }
 
     private var timeRange: String {

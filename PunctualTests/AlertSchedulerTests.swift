@@ -124,6 +124,73 @@ final class AlertSchedulerTests: XCTestCase {
         XCTAssertEqual(showing, [m])
     }
 
+    private func showAlert(for m: Meeting, after seconds: TimeInterval = 1) {
+        scheduler.reconcile(meetings: [m])
+        advance(seconds)
+        scheduler.reconcile(meetings: [m])
+        XCTAssertEqual(showing, [m])
+    }
+
+    func testFiveMinuteSnoozeLastsFiveMinutes() {
+        let m = meeting(startIn: 60)
+        showAlert(for: m)
+
+        scheduler.snooze(m, option: .minutes(5))
+        XCTAssertTrue(showing.isEmpty)
+
+        advance(299)
+        scheduler.reconcile(meetings: [m])
+        XCTAssertTrue(showing.isEmpty)
+
+        advance(1)
+        scheduler.reconcile(meetings: [m])
+        XCTAssertEqual(showing, [m])
+    }
+
+    func testSnoozeUntilStartReturnsExactlyAtStart() {
+        let m = meeting(startIn: 300)
+        scheduler.leadTime = 240  // first alert 60 s in
+        showAlert(for: m, after: 60)
+
+        scheduler.snooze(m, option: .untilStart)
+        XCTAssertTrue(showing.isEmpty)
+
+        advance(239)
+        scheduler.reconcile(meetings: [m])
+        XCTAssertTrue(showing.isEmpty)
+
+        advance(1)  // meeting start
+        scheduler.reconcile(meetings: [m])
+        XCTAssertEqual(showing, [m])
+    }
+
+    func testSnoozeUntilStartAfterStartFallsBackToDefaultSnooze() {
+        let m = meeting(startIn: 30)
+        showAlert(for: m, after: 60)  // 30 s after start
+
+        scheduler.snooze(m, option: .untilStart)
+        advance(59)
+        scheduler.reconcile(meetings: [m])
+        XCTAssertTrue(showing.isEmpty, "must not re-alert immediately")
+
+        advance(1)
+        scheduler.reconcile(meetings: [m])
+        XCTAssertEqual(showing, [m])
+    }
+
+    /// A snooze that ends after the late grace period must still come back; the
+    /// grace period is only for first alerts missed while asleep.
+    func testSnoozeEndingLongAfterStartStillAlerts() {
+        let m = meeting(startIn: 60)
+        showAlert(for: m, after: 5)
+        advance(150)  // 2:30 after start, the alert is still up
+
+        scheduler.snooze(m, option: .minutes(10))
+        advance(600)
+        scheduler.reconcile(meetings: [m])
+        XCTAssertEqual(showing, [m])
+    }
+
     func testDismissIsPermanentForThatSlot() {
         let m = meeting(startIn: 60)
         scheduler.reconcile(meetings: [m])

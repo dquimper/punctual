@@ -3,6 +3,7 @@ import Foundation
 enum AppSettings {
     static let alertLeadTimeMinutesKey = "alertLeadTimeMinutes"
     static let calendarOverridesKey = "calendarEnabledOverrides"
+    static let snoozeOptionsKey = "enabledSnoozeOptions"
 
     /// Minutes before the meeting start when the full-screen alert fires. Default: 1.
     static var alertLeadTimeMinutes: Int {
@@ -10,6 +11,30 @@ enum AppSettings {
     }
 
     static var alertLeadTime: TimeInterval { TimeInterval(alertLeadTimeMinutes * 60) }
+
+    // MARK: - Snooze options
+
+    /// The snooze choices offered on the alert, in display order. Never empty:
+    /// an unset or empty/unreadable value falls back to the defaults.
+    static func enabledSnoozeOptions(defaults: UserDefaults = .standard) -> [SnoozeOption] {
+        guard let stored = defaults.stringArray(forKey: snoozeOptionsKey) else {
+            return SnoozeOption.defaults
+        }
+        let enabled = SnoozeOption.all.filter { stored.contains($0.storageKey) }
+        return enabled.isEmpty ? SnoozeOption.defaults : enabled
+    }
+
+    /// Turns one option on or off. The last remaining option can't be turned off,
+    /// so the alert always has a way to snooze.
+    static func setSnoozeOption(_ option: SnoozeOption, enabled: Bool, defaults: UserDefaults = .standard) {
+        var current = Set(enabledSnoozeOptions(defaults: defaults))
+        if enabled {
+            current.insert(option)
+        } else if current.count > 1 {
+            current.remove(option)
+        }
+        defaults.set(SnoozeOption.all.filter(current.contains).map(\.storageKey), forKey: snoozeOptionsKey)
+    }
 
     // MARK: - Calendar selection
 

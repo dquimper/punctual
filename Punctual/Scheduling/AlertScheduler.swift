@@ -32,8 +32,9 @@ final class AlertScheduler {
 
     /// If the Mac was asleep at fire time, still alert up to this long after
     /// the meeting started; beyond it, skip silently.
+    /// Applies to first alerts only: a snooze the user chose is always honoured,
+    /// however long after the start it ends.
     private static let lateGracePeriod: TimeInterval = 180
-    private static let snoozeInterval: TimeInterval = 60
 
     var onJoin: (Meeting) -> Void = { _ in }
     var leadTime: TimeInterval = AppSettings.alertLeadTime
@@ -50,7 +51,7 @@ final class AlertScheduler {
         ?? AlertWindowController(
             presentation: presentation,
             onJoin: { [weak self] in self?.join($0) },
-            onSnooze: { [weak self] in self?.snooze($0) },
+            onSnooze: { [weak self] meeting, option in self?.snooze(meeting, option: option) },
             onDismiss: { [weak self] in self?.dismiss($0) }
         )
 
@@ -115,13 +116,14 @@ final class AlertScheduler {
 
     private func fireDueAlerts() {
         let now = now()
-        for (key, _) in states {
+        for (key, state) in states {
             guard let fireDate = fireDate(for: key), fireDate <= now else { continue }
-            let lateLimit = key.start.addingTimeInterval(Self.lateGracePeriod)
-            if now <= lateLimit {
-                states[key] = .showing
-            } else {
+            // Only a first alert can be stale (e.g. the Mac slept through it). A snooze
+            // was asked for by the user, so it always comes back.
+            if case .pending = state, now > key.start.addingTimeInterval(Self.lateGracePeriod) {
                 states[key] = .dismissed  // long over; don't ambush with a stale alert
+            } else {
+                states[key] = .showing
             }
         }
         updatePresentation()
@@ -145,9 +147,14 @@ final class AlertScheduler {
 
     // MARK: - User actions
 
-    func snooze(_ meeting: Meeting) {
+    func snooze(_ meeting: Meeting, option: SnoozeOption = .fallback) {
         let key = AlertKey(eventID: meeting.id, start: meeting.start)
-        states[key] = .snoozed(until: now().addingTimeInterval(Self.snoozeInterval))
+        let current = now()
+        // An option that no longer applies (e.g. "until it starts" after the start)
+        // falls back to the default rather than re-alerting immediately.
+        let wake = option.wakeDate(now: current, meetingStart: meeting.start)
+            ?? SnoozeOption.fallback.wakeDate(now: current, meetingStart: meeting.start)!
+        states[key] = .snoozed(until: wake)
         updatePresentation()
         rearmTimer()
     }
